@@ -258,7 +258,7 @@ def render_result(s, oe):
         )
     total = sum((r[5] or 0) for r in rows)
 
-    st.markdown(f'<div class="eyebrow">CSE-1 · Option Form</div><div class="name">{e(s["name"].upper())}</div>',
+    st.markdown(f'<div class="eyebrow">CSE-1 · Registered Courses</div><div class="name">{e(s["name"].upper())}</div>',
                 unsafe_allow_html=True)
     st.markdown(
         '<div class="card info">'
@@ -324,7 +324,7 @@ if st.session_state.sid is None:
     left, right = st.columns([3, 2], gap="large")
     with left:
         st.markdown(f'<div class="eyebrow" style="margin-top:60px">{BATCH_LABEL}</div>'
-                    '<div class="hero">Student Option Form</div>'
+                    '<div class="hero">Student Registered Courses</div>'
                     '<div class="sub">View your registered courses and sections for the semester.</div>',
                     unsafe_allow_html=True)
     with right:
