@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-st.set_page_config(page_title="CSE-1 Option Form", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="CSE-1 Registered Courses", page_icon="🎓", layout="wide")
 
 # ----------------------------------------------------------------------------
 # Settings
