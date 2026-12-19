@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-st.set_page_config(page_title="CSE-1 Registered Courses", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="CSE-1 Option Form", page_icon="🎓", layout="wide")
 
 # ----------------------------------------------------------------------------
 # Settings
@@ -145,11 +145,20 @@ def read_sheet(path, sheet):
 def parse_students(path, sheet):
     body, header = read_sheet(path, sheet)
     h = [clean(x) for x in header]
-    col = lambda name: h.index(name)
+
+    def get(r, name, default="–"):
+        """Value of a column by header name; default if the column is missing."""
+        if name in h:
+            return clean(r.iloc[h.index(name)]) or default
+        return default
+
     code_i = h.index("COURSE CODE")           # capstone block starts here
+    end = len(h)
+    if h[-1] is None or h[-1].upper().startswith("TOTAL"):
+        end -= 1                                # last column is a total, not a course
     out = {}
     for _, r in body.iterrows():
-        sid = clean(r.iloc[col("Student ID")])
+        sid = clean(r.iloc[h.index("Student ID")])
         if not sid:
             continue
         sid = sid.split(".")[0]
@@ -161,22 +170,20 @@ def parse_students(path, sheet):
             "credits": clean(r.iloc[code_i + 4]),
         }
         cap["credits"] = float(cap["credits"]) if cap["credits"] else None
-        rest = list(r.iloc[code_i + 5: len(h) - 1])
-        courses = parse_courses(rest)
-        cluster = clean(r.iloc[col("CLUSTER")]) if "CLUSTER" in h else None
+        courses = parse_courses(list(r.iloc[code_i + 5: end]))
+        cluster = get(r, "CLUSTER")
+        stype = get(r, "TR/TNR")
         out[sid] = {
             "id": sid,
-            "name": clean(r.iloc[col("Student Name")]) or "",
-            "spec": clean(r.iloc[col("Specialization")]) or "–",
-            "group": clean(r.iloc[col("GROUP")]) or "–",
-            "type": clean(r.iloc[col("TR/TNR")]) or "–",
-            "cluster": cluster.split(".")[0] if cluster else "–",
-            "counsellor": clean(r.iloc[col("Counsellor Name")]) or "–",
+            "name": get(r, "Student Name", ""),
+            "spec": get(r, "Specialization"),
+            "group": get(r, "GROUP"),
+            "type": "–" if stype.upper() in ("#N/A", "NAN") else stype,
+            "cluster": cluster.split(".")[0],
+            "counsellor": get(r, "Counsellor Name"),
             "capstone": cap,
             "courses": courses,
         }
-        if out[sid]["type"].upper() in ("#N/A", "NAN"):
-            out[sid]["type"] = "–"
     return out
 
 
@@ -200,10 +207,7 @@ def parse_oe(path):
 @st.cache_data(show_spinner=False)
 def load_data(path, mtime):
     students = parse_students(path, REG_SHEET)
-    try:
-        students.update(parse_students(path, ICP_SHEET))
-    except Exception:
-        pass
+    students.update(parse_students(path, ICP_SHEET))
     try:
         oe = parse_oe(path)
     except Exception:
@@ -258,7 +262,7 @@ def render_result(s, oe):
         )
     total = sum((r[5] or 0) for r in rows)
 
-    st.markdown(f'<div class="eyebrow">CSE-1 · Registered Courses</div><div class="name">{e(s["name"].upper())}</div>',
+    st.markdown(f'<div class="eyebrow">CSE-1 · Option Form</div><div class="name">{e(s["name"].upper())}</div>',
                 unsafe_allow_html=True)
     st.markdown(
         '<div class="card info">'
