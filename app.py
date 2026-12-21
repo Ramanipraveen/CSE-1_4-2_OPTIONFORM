@@ -17,6 +17,19 @@ REG_SHEET = "Y23_CSE-1_EVENSEM_REGISTRATION"   # main registration sheet
 ICP_SHEET = "ICP-PS"                            # ICP / PS students sheet
 OE_SHEET = "OE3-SECTIONS"                       # open elective sections sheet
 
+CATEGORY_LABELS = {
+    "OPEN ELECTIVE-3": "Open Elective-3",
+    "SCIENCE ELECTIVE(PHY)": "Science Elective (Physics)",
+    "SCIENCE ELECTIVE(CHEMISTRY)": "Science Elective (Chemistry)",
+    "DEPT. SCIENCE ELECTIVE": "Dept. Science Elective",
+    "HSS-MANAGEMENT ELECTIVE": "HSS Management Elective",
+    "HSS-FL": "HSS Foreign Language",
+    "AUDIT COURSE(IC)": "Audit Course (IC)",
+    "AUDIT COURSE(E&E)": "Audit Course (E&E)",
+    "HSS-UHV": "HSS UHV",
+    "HSS-CORE": "HSS Core",
+}
+
 SECTION_RE = re.compile(r"^S\d+$")
 CODE_RE = re.compile(r"^\d{2}[A-Z]{2}\d{4}[A-Z]?(/\d{2}[A-Z]{2}\d{4}[A-Z]?)*$")
 
@@ -107,7 +120,7 @@ def category_of(name, code):
     return "Course"
 
 
-def parse_courses(cells):
+def parse_courses(cells, category=None):
     """Walk the wide row: name -> (section) -> (code) -> (credits). 'DONE' = not registered."""
     courses, cur = [], None
     for raw in cells:
@@ -132,7 +145,7 @@ def parse_courses(cells):
         cur = {"name": v, "section": None, "code": None, "credits": None}
         courses.append(cur)
     for c in courses:
-        c["category"] = category_of(c["name"], c["code"])
+        c["category"] = category or category_of(c["name"], c["code"])
     return courses
 
 
@@ -156,6 +169,15 @@ def parse_students(path, sheet):
     end = len(h)
     if h[-1] is None or h[-1].upper().startswith("TOTAL"):
         end -= 1                                # last column is a total, not a course
+    # Split the course columns into blocks, one per course category header
+    sub = ("SECTIONS", "COURSE CODE")
+    blocks = []
+    for i in range(code_i + 5, end):
+        title = h[i]
+        if title and title not in sub and not title.lower().startswith("credits"):
+            blocks.append([CATEGORY_LABELS.get(title.upper(), title.title()), []])
+        if blocks:
+            blocks[-1][1].append(i)
     out = {}
     for _, r in body.iterrows():
         sid = clean(r.iloc[h.index("Student ID")])
@@ -170,9 +192,13 @@ def parse_students(path, sheet):
             "credits": clean(r.iloc[code_i + 4]),
         }
         cap["credits"] = float(cap["credits"]) if cap["credits"] else None
-        courses = parse_courses(list(r.iloc[code_i + 5: end]))
+        courses = []
+        for label, cols in blocks:
+            courses += parse_courses([r.iloc[i] for i in cols], label)
         cluster = get(r, "CLUSTER")
         stype = get(r, "TR/TNR")
+        if stype.upper() in ("#N/A", "NAN", "–"):
+            stype = get(r, "ICP/PS")
         out[sid] = {
             "id": sid,
             "name": get(r, "Student Name", ""),
@@ -207,7 +233,8 @@ def parse_oe(path):
 @st.cache_data(show_spinner=False)
 def load_data(path, mtime):
     students = parse_students(path, REG_SHEET)
-    students.update(parse_students(path, ICP_SHEET))
+    if ICP_SHEET in pd.ExcelFile(path).sheet_names:   # older files had a separate ICP sheet
+        students.update(parse_students(path, ICP_SHEET))
     try:
         oe = parse_oe(path)
     except Exception:
